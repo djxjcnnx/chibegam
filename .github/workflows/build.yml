@@ -1,0 +1,34 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Aether core v2.5.0 (arm64) and verify checksum
+        run: |
+          mkdir -p app/libs app/src/main/assets/aether
+          B=https://github.com/CluvexStudio/Aether/releases/download/v2.5.0
+          curl -fsSL -o a.tgz $B/aether-android-arm64.tar.gz
+          curl -fsSL -o a.sha $B/aether-android-arm64.tar.gz.sha256
+          echo "$(cut -d' ' -f1 a.sha)  a.tgz" | sha256sum -c -
+          tar xzf a.tgz -C app/src/main/assets/aether aether pt
+      - name: Download Xray core v26.11.9 (arm64) and verify checksum
+        run: |
+          X=https://github.com/XTLS/Xray-core/releases/download/v26.11.9
+          mkdir -p app/src/main/assets/xray
+          curl -fsSL -o x.zip $X/Xray-android-arm64-v8a.zip
+          curl -fsSL -o x.dgst $X/Xray-android-arm64-v8a.zip.dgst
+          echo "$(grep -i -m1 '^SHA2-256' x.dgst | awk '{print $2}')  x.zip" | sha256sum -c -
+          unzip -o x.zip xray -d app/src/main/assets/xray
+      - name: Download hev-socks5-tunnel AAR
+        run: curl -fsSL -o app/libs/hev-socks5-tunnel.aar https://github.com/heiher/hev-socks5-tunnel/releases/download/2.21.0/hev-socks5-tunnel.aar
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Accept Android SDK licenses (SDK is preinstalled on the runner)
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: ARASH-VPN-apk, path: app/build/outputs/apk/debug/*.apk }
