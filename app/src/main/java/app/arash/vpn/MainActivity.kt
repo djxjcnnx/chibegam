@@ -117,7 +117,7 @@ fun ArashApp(onConnect: (String) -> Unit, onStop: () -> Unit, onProbe: () -> Uni
                 stage == 4 -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Flag(VpnState.code, 26)
-                        Text(nameOf(VpnState.code) + " · " + (if (VpnState.pingMs > 0) fa(VpnState.pingMs) + " ms · " else "") +
+                        Text(nameOf(VpnState.code) + " · " + (if (VpnState.proto.isNotEmpty()) VpnState.proto + " · " else "") + (if (VpnState.pingMs > 0) fa(VpnState.pingMs) + " ms · " else "") +
                             fa(up / 60) + ":" + fa(up % 60).padStart(2, '۰'), color = MUTE, fontSize = 15.sp)
                     }
                 }

@@ -37,11 +37,19 @@ class ArashVpnService : VpnService() {
             if (isCustom(code)) {
                 if (!Core.startCustom(this, code, 20_000)) throw IllegalStateException("سرور " + nameOf(code) + ": " + Core.lastError)
             } else {
-                Core.start(this, code)
-                if (!Core.waitReady()) throw IllegalStateException("اتصال نشد. " + Core.tail())
+                var ok = false
+                val order = Core.modeOrder(this)
+                for ((n, m) in order.withIndex()) {
+                    if (my != gen) return
+                    VpnState.note = "روش ${n + 1} از ${order.size} (${Core.MODE_NAMES[m]}): در حال پیدا کردن مسیر…"
+                    Core.start(this, code, m)
+                    if (Core.waitReady(10_000) && Core.waitTraffic(Core.MODE_MS) > 0) { Core.saveMode(this, m); VpnState.proto = Core.MODE_NAMES[m]; ok = true; break }
+                    Core.lastError = "روش ${n + 1}: " + Core.tail()
+                }
+                if (!ok) throw IllegalStateException("وصل شد ولی ترافیک رد نمی‌شه. " + Core.lastError)
             }
             if (my != gen) return
-            val ms = Core.waitTraffic(if (isCustom(code)) 15_000 else 180_000)
+            val ms = Core.waitTraffic(15_000)
             if (ms <= 0) throw IllegalStateException("وصل شد ولی ترافیک رد نمی‌شه. " + Core.tail())
             VpnState.pingMs = ms
             VpnState.stage = 3

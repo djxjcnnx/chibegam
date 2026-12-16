@@ -13,6 +13,7 @@ object VpnState {
     var connectedIn by mutableStateOf(0)
     var error by mutableStateOf("")
     var note by mutableStateOf("")
+    var proto by mutableStateOf("")
     var probing by mutableStateOf(false)
     var poster by mutableStateOf(false)
     val results = mutableStateMapOf<String, Int>()
@@ -20,7 +21,7 @@ object VpnState {
     var bestAt = 0L
     private var t0 = 0L
 
-    fun begin() { t0 = System.currentTimeMillis(); error = ""; note = ""; pingMs = -1; poster = false; stage = 1 }
+    fun begin() { t0 = System.currentTimeMillis(); error = ""; note = ""; proto = ""; pingMs = -1; poster = false; stage = 1 }
     fun done() { connectedIn = ((System.currentTimeMillis() - t0) / 1000).toInt(); stage = 4; poster = true }
     fun fail(msg: String) { error = msg; stage = 0; note = ""; poster = false }
 }

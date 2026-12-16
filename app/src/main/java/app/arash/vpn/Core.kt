@@ -43,15 +43,34 @@ object Core {
         } else { to.mkdirs(); kids.forEach { copy(ctx, "$asset/$it", File(to, it)) } }
     }
 
-    /** Flags are from Aether's docs: HTTP/3, handshake through Psiphon in <code>, SOCKS5 on 127.0.0.1:1819. */
-    fun start(ctx: Context, code: String) {
+    val MODE_NAMES = listOf("HTTP/2", "WireGuard", "HTTP/3")
+
+    /** Aether transports, tried in order: MASQUE over HTTP/2 (TCP), WireGuard, MASQUE over HTTP/3 (UDP, the original). */
+    val MODES = listOf(
+        listOf("--masque", "--h2"),
+        listOf("--wg"),
+        listOf("--h3")
+    )
+
+    /** Handshake through Psiphon in <code>, SOCKS5 on 127.0.0.1:1819. */
+    fun start(ctx: Context, code: String, mode: Int = 0) {
         stop(); prepare(ctx)
-        val cfg = File(ctx.filesDir, "aether-config").apply { mkdirs() }
-        val cmd = listOf(File(dir, "aether").absolutePath, "--h3", "--handshake-via", code,
-            "--bind", "127.0.0.1:$SOCKS_PORT", "--config", cfg.absolutePath)
+        val cfg = File(ctx.filesDir, "aether.toml")
+        val cmd = listOf(File(dir, "aether").absolutePath) + MODES[mode] +
+            listOf("--scan", "turbo", "--handshake-via", code, "--bind", "127.0.0.1:$SOCKS_PORT", "--config", cfg.absolutePath)
         log.writeText("")
         proc = ProcessBuilder(cmd).directory(dir).redirectErrorStream(true).redirectOutput(log).start()
     }
+
+    /** Max wait per transport before moving on to the next. */
+    const val MODE_MS = 15_000L
+
+    /** Last working transport first, then the others. */
+    fun modeOrder(ctx: Context): List<Int> {
+        val good = ctx.getSharedPreferences("arash", 0).getInt("mode", 0).coerceIn(0, MODES.size - 1)
+        return listOf(good) + MODES.indices.filter { it != good }
+    }
+    fun saveMode(ctx: Context, m: Int) { ctx.getSharedPreferences("arash", 0).edit().putInt("mode", m).apply() }
 
     /** Runs Xray with one vless:// link (SOCKS5 on 127.0.0.1:1819). */
     fun startXray(ctx: Context, link: String) {
@@ -89,10 +108,9 @@ object Core {
     fun waitTraffic(timeoutMs: Long): Int {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end && alive()) {
-            val ms = Probe.ping()
+            val ms = Probe.ping(4000, 1)
             if (ms > 0) return ms
-            VpnState.note = "در حال پیدا کردن مسیر…"
-            Thread.sleep(1000)
+            Thread.sleep(500)
         }
         return -1
     }
@@ -120,14 +138,14 @@ object Core {
 
 object Probe {
     /** Round-trip time in ms through the running core, or -1. */
-    fun ping(): Int {
+    fun ping(timeoutMs: Int = 7000, tries: Int = 2): Int {
         var best = -1
-        repeat(2) {
+        repeat(tries) {
             try {
                 val t = System.nanoTime()
                 val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", SOCKS_PORT))
                 val c = URL("https://cp.cloudflare.com/generate_204").openConnection(proxy) as HttpURLConnection
-                c.connectTimeout = 7000; c.readTimeout = 7000
+                c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
                 c.responseCode
                 c.disconnect()
                 val ms = ((System.nanoTime() - t) / 1_000_000).toInt()
@@ -147,7 +165,7 @@ object Probe {
                 if (isCustom(c.code) && Remote.links(ctx, c.code).isEmpty()) return@forEachIndexed
                 try {
                     if (isCustom(c.code)) { if (Core.startCustom(ctx, c.code, 12_000)) ms = ping() }
-                    else { Core.start(ctx, c.code); if (Core.waitReady(15_000)) ms = Core.waitTraffic(30_000) }
+                    else { Core.start(ctx, c.code); if (Core.waitReady(15_000)) ms = Core.waitTraffic(15_000) }
                 } catch (_: Throwable) {}
                 Core.stop()
                 VpnState.results[c.code] = ms
