@@ -43,7 +43,7 @@ class ArashVpnService : VpnService() {
                     if (my != gen) return
                     VpnState.note = "روش ${n + 1} از ${order.size} (${Core.MODE_NAMES[m]}): در حال پیدا کردن مسیر…"
                     Core.start(this, code, m)
-                    if (Core.waitReady(10_000) && Core.waitTraffic(Core.MODE_MS) > 0) { Core.saveMode(this, m); VpnState.proto = Core.MODE_NAMES[m]; ok = true; break }
+                    if (Core.waitReady(Core.modeMs(m)) && Core.waitTraffic(Core.modeMs(m)) > 0) { Core.saveMode(this, m); VpnState.proto = Core.MODE_NAMES[m]; ok = true; break }
                     Core.lastError = "روش ${n + 1}: " + Core.tail()
                 }
                 if (!ok) throw IllegalStateException("وصل شد ولی ترافیک رد نمی‌شه. " + Core.lastError)

@@ -43,27 +43,33 @@ object Core {
         } else { to.mkdirs(); kids.forEach { copy(ctx, "$asset/$it", File(to, it)) } }
     }
 
-    val MODE_NAMES = listOf("HTTP/2", "WireGuard", "HTTP/3")
+    val MODE_NAMES = listOf("HTTP/2", "WireGuard", "HTTP/3", "Psiphon")
 
-    /** Aether transports, tried in order: MASQUE over HTTP/2 (TCP), WireGuard, MASQUE over HTTP/3 (UDP, the original). */
+    /** Aether transports, tried in order: three over Cloudflare (WARP), then Psiphon, which does not use Cloudflare. */
     val MODES = listOf(
         listOf("--masque", "--h2"),
         listOf("--wg"),
-        listOf("--h3")
+        listOf("--h3"),
+        listOf("--psiphon-only", "--psiphon-region", "{CODE}")
     )
+    const val PSIPHON = 3
 
     /** Handshake through Psiphon in <code>, SOCKS5 on 127.0.0.1:1819. */
     fun start(ctx: Context, code: String, mode: Int = 0) {
         stop(); prepare(ctx)
         val cfg = File(ctx.filesDir, "aether.toml")
-        val cmd = listOf(File(dir, "aether").absolutePath) + MODES[mode] +
-            listOf("--scan", "turbo", "--handshake-via", code, "--bind", "127.0.0.1:$SOCKS_PORT", "--config", cfg.absolutePath)
+        val head = MODES[mode].map { it.replace("{CODE}", code) }
+        val tail = if (mode == PSIPHON) listOf("--bind", "127.0.0.1:$SOCKS_PORT")
+        else listOf("--scan", "turbo", "--handshake-via", code, "--bind", "127.0.0.1:$SOCKS_PORT", "--config", cfg.absolutePath)
+        val cmd = listOf(File(dir, "aether").absolutePath) + head + tail
         log.writeText("")
         proc = ProcessBuilder(cmd).directory(dir).redirectErrorStream(true).redirectOutput(log).start()
     }
 
     /** Max wait per transport before moving on to the next. */
     const val MODE_MS = 15_000L
+    /** Psiphon needs longer to find a route. */
+    fun modeMs(m: Int): Long = if (m == PSIPHON) 60_000L else MODE_MS
 
     /** Last working transport first, then the others. */
     fun modeOrder(ctx: Context): List<Int> {
